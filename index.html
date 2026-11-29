@@ -2206,6 +2206,21 @@ html.adm-on, html.adm-on body { overflow: hidden; }
 .ed-help { font-size: .8rem !important; }
 @media (max-width: 48rem) { .adm-shell .adm-tb { font-size: .62rem; } .adm-shell .adm-tb .adm-ico { inline-size: 1.15rem; block-size: 1.15rem; } }
 
+/* ---- Page sections: the sketch of a page ---- */
+.sc-frame { display: grid; gap: .6rem; padding: .7rem; border: 1px solid var(--hair); border-radius: .8rem; background: #fff; box-shadow: 0 1px 0 rgba(0,0,0,.04), 0 10px 28px -18px rgba(30,30,60,.35); }
+.sc-bar { display: flex; align-items: center; gap: .5rem; padding: .35rem .6rem; border-radius: .5rem; background: var(--fill); font: 700 .8rem var(--sans); color: var(--text-2); }
+.sc-bar b { margin-inline-end: auto; color: var(--text); }
+.sc-bar i { inline-size: 2.2rem; block-size: .4rem; border-radius: .3rem; background: var(--hair); }
+.adm-shell .sc-pos { border: 2px dashed var(--hair); background: var(--fill); transition: border-color .15s, background .15s; }
+.adm-shell .sc-pos.over { border-color: var(--accent); background: var(--accent-bg, #eef1fc); }
+.sc-own { display: grid; gap: .35rem; padding: .9rem; border-radius: .6rem; background: repeating-linear-gradient(135deg, #f4f4f1 0 .6rem, #efefeb .6rem 1.2rem); color: var(--text-2); font: 600 .82rem var(--sans); }
+.sc-own i { block-size: .45rem; border-radius: .3rem; background: rgba(0,0,0,.07); }
+.sc-own i:nth-of-type(2) { inline-size: 70%; } .sc-own i:nth-of-type(3) { inline-size: 45%; }
+.sc-row { cursor: grab; } .sc-row.dragging { opacity: .45; }
+.sc-grip { color: var(--text-2); letter-spacing: -.15em; user-select: none; font-weight: 700; }
+.adm-shell .sc-addbtn { border-style: dashed; background: transparent; }
+@media (max-width: 48rem) { .sc-grip { display: none; } .sc-row { cursor: default; } }
+
 </style>
 </head>
 <body>
@@ -4876,8 +4891,8 @@ async function paintMain() {
   try { text = await readFile(path); } catch (e) { host.innerHTML = `${head}${tail}<p class="adm-err">${esc(e.message)}</p>`; return; }
   if (token !== A.token) return;
   if (proj) { projectEditor(host, head + tail, path, text); return; }
-  if (path === STRIPS_PATH) { stripEditor(host, head, path, text); return; }
-  if (path === SEC_PATH) { sectionsEditor(host, head, path, text); return; }
+  if (path === STRIPS_PATH) { stripEditor(host, head + "</span></div>", path, text); return; }
+  if (path === SEC_PATH) { sectionsEditor(host, head + "</span></div>", path, text); return; }
   A.fm = null;
   const isMd = kind === "md";
   host.innerHTML = `${head}${tail}
@@ -5265,7 +5280,7 @@ function sectionsEditor(host, head, path, text) {
   const label = x => x.type === "strip" ? `Logo strip “${x.ref}”` : x.type === "whatsup" ? (x.ref === "main" ? "What's Up! box" : `What's Up! box “${x.ref}”`) : (x.ref === "main" ? "Name box" : `Name box “${x.ref}”`);
   const sub = x => x.type === "strip" ? "Scrolling pixel logos" : x.type === "whatsup" ? `Your text, the moving title${data.panels[x.ref]?.side && data.panels[x.ref].side !== "none" ? " and the " + SEC_SIDES[data.panels[x.ref].side].toLowerCase() : ""}` : "Your name in three writings, one at a time";
   host.innerHTML = `${head}<div class="sc-ed">
-    <p class="hint">Pick a page, then choose what shows at each position. The home page has Top, Middle and Bottom. Other pages show Top and Bottom around their own content. Nothing here changes your site until you publish.</p>
+    <p class="hint">Pick a page. The sketch below is that page: drag a block to a new spot, or use the little menu on it. The home page has Top, Middle and Bottom. Other pages show Top and Bottom around their own content. Nothing changes on your site until you publish.</p>
     <div class="sc-tabs" role="tablist" aria-label="Page" id="sc-tabs"></div>
     <div id="sc-body"></div>
     <details class="st-box"><summary>What can I add?</summary>
@@ -5274,19 +5289,22 @@ function sectionsEditor(host, head, path, text) {
       <li><b>Name box</b>: your name in English letters, Katakana and Baybayin, shown one at a time.</li></ul></details>
   </div>`;
   const paintTabs = () => { $a("#sc-tabs").innerHTML = SEC_PAGES.map(([k, n]) => { const c = secPositions(k).reduce((t, [p]) => t + ((data.pages[k] || {})[p] || []).length, 0); return `<button type="button" role="tab" data-sc="page" data-p="${k}" aria-selected="${k === st.page}">${esc(n)}${c ? ` <span class="sc-n">${c}</span>` : ""}</button>`; }).join(""); };
-  const paintBody = () => {
-    const o = pg(), poss = secPositions(st.page);
-    $a("#sc-body").innerHTML = poss.map(([pos, name, desc]) => {
-      const list = o[pos];
-      return `<section class="sc-pos" data-pos="${pos}"><h3>${esc(name)} <small>${esc(desc)}</small></h3>
-        <ol class="sc-list">${list.length ? list.map((x, i) => `<li class="sc-row" data-pos="${pos}" data-i="${i}">
+  const rowHtml = (x, i, pos, poss, list) => `<li class="sc-row" draggable="true" data-pos="${pos}" data-i="${i}">
+          <span class="sc-grip" aria-hidden="true">⋮⋮</span>
           <span class="sc-main"><span class="sc-tag" data-t="${x.type}">${esc(SEC_TYPES[x.type])}</span><b>${esc(label(x))}</b><small>${esc(sub(x))}</small></span>
           <span class="sc-btns">${x.type === "strip" ? `<button type="button" data-sc="edit-strip">Edit logos</button>` : x.type === "whatsup" ? `<button type="button" data-sc="edit-text">Edit text</button><button type="button" data-sc="edit-look">Layout</button>` : `<button type="button" data-sc="edit-name">Edit name</button>`}
             <select class="sc-mv" aria-label="Move to another position">${poss.map(([p, n]) => `<option value="${p}"${p === pos ? " selected" : ""}>${p === pos ? "Position: " : "Move to "}${esc(n)}</option>`).join("")}</select>
             <button type="button" data-sc="up" aria-label="Move up"${i === 0 ? " disabled" : ""}>↑</button><button type="button" data-sc="dn" aria-label="Move down"${i === list.length - 1 ? " disabled" : ""}>↓</button>
-            <button type="button" data-sc="rm" class="danger" title="Take it off this page. The strip, text or name itself is kept.">Remove</button></span></li>`).join("") : `<li class="sc-empty">Nothing here.</li>`}</ol>
-        <button type="button" data-sc="add" data-pos="${pos}">+ Add to ${esc(name.toLowerCase())}</button></section>`;
-    }).join("");
+            <button type="button" data-sc="rm" class="danger" title="Take it off this page. The strip, text or name itself is kept.">Remove</button></span></li>`;
+  const paintBody = () => {
+    const o = pg(), poss = secPositions(st.page), pageName = SEC_PAGES.find(p => p[0] === st.page)[1];
+    const zone = ([pos, name, desc]) => { const list = o[pos]; return `<section class="sc-pos" data-pos="${pos}"><h3>${esc(name)} <small>${esc(desc)}</small></h3>
+        <ol class="sc-list">${list.length ? list.map((x, i) => rowHtml(x, i, pos, poss, list)).join("") : `<li class="sc-empty">Nothing here yet. Drag something in, or add it below.</li>`}</ol>
+        <button type="button" class="sc-addbtn" data-sc="add" data-pos="${pos}">+ Add to ${esc(name.toLowerCase())}</button></section>`; };
+    const own = `<div class="sc-own" aria-hidden="true"><span>${st.page === "home" ? "The rest of your home page" : `Your ${esc(pageName)} page`}</span><i></i><i></i><i></i></div>`;
+    const parts = poss.map(zone);
+    if (st.page !== "home" && parts.length > 1) parts.splice(1, 0, own);
+    $a("#sc-body").innerHTML = `<div class="sc-frame"><div class="sc-bar" aria-hidden="true"><b>S.E.R.</b><i></i><i></i><i></i><i></i></div>${parts.join("")}</div>`;
   };
   const paintAll = () => { paintTabs(); paintBody(); };
   paintAll();
@@ -5296,6 +5314,18 @@ function sectionsEditor(host, head, path, text) {
     if (!e.target.classList.contains("sc-mv")) return;
     const row = e.target.closest(".sc-row"), from = pg()[row.dataset.pos], [x] = from.splice(+row.dataset.i, 1);
     pg()[e.target.value].push(x); save(); paintAll(); note(`Moved to ${secPositions(st.page).find(p => p[0] === e.target.value)[1].toLowerCase()}.`);
+  });
+  let drag = null;
+  ed.addEventListener("dragstart", e => { const r = e.target.closest?.(".sc-row"); if (!r) return; drag = { pos: r.dataset.pos, i: +r.dataset.i }; r.classList.add("dragging"); try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", "sc"); } catch { /* ignore */ } });
+  ed.addEventListener("dragend", () => { drag = null; ed.querySelectorAll(".dragging,.over").forEach(n => n.classList.remove("dragging", "over")); });
+  ed.addEventListener("dragover", e => { const z = e.target.closest?.(".sc-pos"); if (!drag || !z) return; e.preventDefault(); ed.querySelectorAll(".over").forEach(n => n !== z && n.classList.remove("over")); z.classList.add("over"); });
+  ed.addEventListener("drop", e => {
+    const z = e.target.closest?.(".sc-pos"); if (!drag || !z) return; e.preventDefault();
+    const o = pg(), [x] = o[drag.pos].splice(drag.i, 1), to = o[z.dataset.pos];
+    const rows = [...z.querySelectorAll(".sc-row")]; let at = to.length;
+    for (let k = 0; k < rows.length; k++) { const bb = rows[k].getBoundingClientRect(); if (e.clientY < bb.top + bb.height / 2) { at = k; break; } }
+    if (z.dataset.pos === drag.pos && at > drag.i) at--;
+    to.splice(at, 0, x); drag = null; save(); paintAll();
   });
   ed.addEventListener("click", async e => {
     const b = e.target.closest("[data-sc]"); if (!b) return;
